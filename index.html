@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>機車導航系統</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;900&display=swap');
+
+:root {
+  --bg: #080d18;
+  --surface: #0e1525;
+  --card: #141e30;
+  --card2: #1a2540;
+  --border: rgba(0,180,255,0.15);
+  --border2: rgba(0,180,255,0.08);
+  --accent: #00b4ff;
+  --accent2: #0055cc;
+  --warn: #ffcc00;
+  --safe: #00e676;
+  --danger: #ff4455;
+  --text: #cce8ff;
+  --muted: #4a6a8a;
+  --road-main: #1c2d48;
+  --lane-fwd: rgba(0,160,255,0.18);
+  --lane-rev: rgba(255,100,60,0.18);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  font-family: 'Noto Sans TC', sans-serif;
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.logo { font-family: 'Orbitron', monospace; color: var(--accent); font-size: 16px; font-weight: 900; letter-spacing: 3px; }
+.tagline { font-size: 10px; color: var(--muted); margin-left: auto; }
+
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 272px; min-width: 272px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.sidebar-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.sidebar-section { padding: 12px 14px; border-bottom: 1px solid var(--border2); }
+.section-title { font-size: 9px; font-family: 'Orbitron', monospace; color: var(--accent); letter-spacing: 2px; margin-bottom: 10px; text-transform: uppercase; }
+
+/* Steps */
+.steps-nav { display: flex; padding: 10px 14px 0; }
+.step-dot { flex: 1; text-align: center; position: relative; font-size: 9px; color: var(--muted); }
+.step-dot::before { content: attr(data-n); display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--card); border: 1.5px solid var(--muted); margin: 0 auto 4px; line-height: 17px; font-family: 'Orbitron', monospace; font-size: 9px; transition: all 0.3s; }
+.step-dot::after { content: ''; position: absolute; top: 10px; left: calc(50% + 10px); right: calc(-50% + 10px); height: 1px; background: var(--muted); opacity: 0.3; }
+.step-dot:last-child::after { display: none; }
+.step-dot.active::before { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 900; }
+.step-dot.done::before { background: var(--safe); border-color: var(--safe); color: #000; }
+.step-dot.active { color: var(--accent); }
+.step-dot.done { color: var(--safe); }
+
+/* Buttons */
+.btn { width: 100%; padding: 9px; border-radius: 9px; border: none; font-family: 'Noto Sans TC', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 3px 12px rgba(0,120,255,0.3); }
+.btn-primary:hover { transform: translateY(-1px); }
+.btn-start { background: linear-gradient(135deg, #00c853, #009920); color: #fff; padding: 11px; font-size: 13px; }
+.btn-start:hover { transform: translateY(-1px); }
+.btn-back { background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.btn-back:hover { border-color: var(--accent); color: var(--accent); }
+.btn-row { display: flex; gap: 8px; margin-top: 10px; }
+.btn-row .btn { flex: 1; }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none !important; }
+
+/* Intersection list */
+.int-card { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 10px; margin-bottom: 8px; }
+.int-card-header { font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.badge { font-size: 9px; padding: 2px 7px; border-radius: 8px; font-weight: 500; }
+.badge.left { background: rgba(255,200,0,0.15); border: 1px solid rgba(255,200,0,0.3); color: var(--warn); }
+.badge.right { background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.3); color: var(--safe); }
+.badge.uturn { background: rgba(255,68,85,0.12); border: 1px solid rgba(255,68,85,0.3); color: var(--danger); }
+
+.sign-choice { display: flex; gap: 6px; margin-top: 6px; }
+.sign-btn { flex: 1; background: rgba(255,255,255,0.03); border: 1.5px solid var(--border); border-radius: 8px; padding: 7px 4px; color: var(--text); cursor: pointer; font-family: 'Noto Sans TC', sans-serif; font-size: 10px; text-align: center; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.sign-btn:hover { border-color: var(--accent); }
+.sign-btn.sel-warn { border-color: var(--warn); background: rgba(255,200,0,0.1); color: var(--warn); }
+.sign-btn.sel-blue { border-color: var(--accent); background: rgba(0,180,255,0.1); color: var(--accent); }
+
+/* Nav status (in sidebar) */
+.nav-status-card { background: var(--card); border-radius: 11px; padding: 12px; border: 1px solid var(--border2); }
+.nav-status-label { font-size: 9px; font-family: 'Orbitron', monospace; color: var(--muted); letter-spacing: 1px; margin-bottom: 6px; }
+.nav-status-value { font-size: 13px; font-weight: 700; color: var(--text); }
+
+/* Progress */
+.progress-bar-wrap { background: rgba(255,255,255,0.06); border-radius: 5px; height: 5px; overflow: hidden; }
+.progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), #00e5ff); border-radius: 5px; transition: width 0.5s ease; }
+
+/* Route steps - only turning intersections */
+.route-step-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px; font-size: 11px; transition: all 0.2s; margin-bottom: 3px; border: 1px solid transparent; }
+.route-step-item.current { background: rgba(255,200,0,0.1); border-color: rgba(255,200,0,0.3); }
+.route-step-item.done-step { opacity: 0.35; }
+.rs-icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+.rs-label { flex: 1; }
+.rs-badge { font-size: 9px; padding: 2px 6px; border-radius: 6px; font-weight: 500; }
+
+/* Sidebar footer */
+.sidebar-footer { padding: 10px 14px; border-top: 1px solid var(--border2); flex-shrink: 0; }
+
+/* ── Map ── */
+.map-wrap { flex: 1; position: relative; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+/* ── Toast notification - bottom right ── */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #0e1a2e;
+  border-radius: 14px;
+  padding: 0;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.7), 0 0 0 1.5px rgba(0,180,255,0.25);
+  transform: translateX(calc(100% + 40px));
+  transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  z-index: 1000;
+  width: 240px;
+  overflow: hidden;
+}
+.toast.show { transform: translateX(0); }
+.toast-header {
+  padding: 10px 14px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toast-icon-wrap {
+  width: 42px; height: 42px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  font-size: 22px;
+}
+.toast-icon-wrap.t-left { background: rgba(255,200,0,0.18); }
+.toast-icon-wrap.t-two { background: rgba(0,51,153,0.5); border: 1px solid rgba(0,100,200,0.4); }
+.toast-icon-wrap.t-right { background: rgba(0,230,118,0.15); }
+.toast-icon-wrap.t-uturn { background: rgba(255,68,85,0.15); }
+.toast-icon-wrap.t-arrive { background: rgba(0,230,118,0.15); }
+.toast-title { font-size: 13px; font-weight: 900; line-height: 1.2; }
+.toast-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.toast-lane {
+  margin: 0 10px 10px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.toast-lane-inner { display: flex; height: 36px; }
+.tl-seg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; border-right: 1px solid rgba(255,255,255,0.05); }
+.tl-seg:last-child { border-right: none; }
+.tl-seg.fwd { background: rgba(0,130,220,0.18); }
+.tl-seg.rev { background: rgba(200,70,40,0.12); }
+.tl-seg.you { background: rgba(255,200,0,0.25); border: 2px solid var(--warn); border-radius: 5px; }
+.tl-seg .tl-txt { font-size: 7px; color: var(--muted); }
+.tl-seg.you .tl-txt { color: var(--warn); font-weight: 700; }
+.toast-bar { height: 3px; background: rgba(255,255,255,0.06); }
+.toast-bar-fill { height: 100%; background: var(--accent); transition: width linear; border-radius: 0; }
+
+/* Speed */
+.speed-readout { position: absolute; bottom: 80px; right: 16px; background: rgba(14,21,37,0.9); border: 1px solid var(--border); border-radius: 11px; padding: 8px 12px; font-family: 'Orbitron', monospace; font-size: 20px; font-weight: 900; color: var(--accent); display: none; }
+.speed-readout .su { font-size: 9px; color: var(--muted); display: block; text-align: right; }
+
+/* Map legend */
+.map-legend { position: absolute; top: 10px; right: 10px; background: rgba(8,13,24,0.85); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; font-size: 9px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-sw { width: 22px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+
+/* Click hint overlay */
+.click-hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); background: rgba(14,21,37,0.88); border: 1px solid var(--border); border-radius: 20px; padding: 6px 16px; font-size: 11px; color: var(--accent); pointer-events: none; white-space: nowrap; transition: opacity 0.3s; }
+</style>
+</head>
+<body>
+<header>
+  <div>🏍️</div>
+  <div class="logo">MOTO·NAV</div>
+  <div class="tagline">機車智慧導航　·　二段式左轉待轉系統</div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+    <div class="steps-nav">
+      <div class="step-dot active" id="dot1" data-n="1">路點</div>
+      <div class="step-dot" id="dot2" data-n="2">路口</div>
+      <div class="step-dot" id="dot3" data-n="3">導航</div>
+    </div>
+    <div class="sidebar-scroll">
+
+      <!-- PHASE 1 -->
+      <div class="sidebar-section" id="phase1">
+        <div class="section-title">點擊地圖選取路線</div>
+        <div style="font-size:10px;color:var(--muted);line-height:1.7;margin-bottom:10px">
+          <span style="color:var(--text)">雙擊</span> 選起點<br>
+          <span style="color:var(--text)">單擊</span> 新增途經點<br>
+          <span style="color:var(--text)">雙擊</span> 選終點（結束選取）
+        </div>
+        <div id="wpList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px"></div>
+        <div class="btn-row">
+          <button class="btn btn-back" id="btnUndoWp" onclick="undoWaypoint()">← 取消上一點</button>
+          <button class="btn btn-primary" id="btnRoute" onclick="computeRoute()" disabled>計算路徑 →</button>
+        </div>
+      </div>
+
+      <!-- PHASE 2 -->
+      <div class="sidebar-section" id="phase2" style="display:none">
+        <div class="section-title">轉彎路口設定</div>
+        <p style="font-size:10px;color:var(--muted);margin-bottom:10px">為左轉路口選擇導航方式</p>
+        <div id="intList"></div>
+        <div class="btn-row">
+          <button class="btn btn-back" onclick="goBack(2)">← 上一步</button>
+          <button class="btn btn-start" onclick="startNavigation()">▶ 啟動</button>
+        </div>
+      </div>
+
+      <!-- PHASE 3 -->
+      <div class="sidebar-section" id="phase3" style="display:none">
+        <div class="section-title">導航進行中</div>
+        <div class="nav-status-card" style="margin-bottom:10px">
+          <div class="nav-status-label">目前狀態</div>
+          <div class="nav-status-value" id="navStatusVal">出發中...</div>
+        </div>
+        <div class="progress-bar-wrap" style="margin-bottom:5px">
+          <div class="progress-bar" id="progressBar" style="width:0%"></div>
+        </div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-bottom:10px" id="progressLabel">0 / 0</div>
+        <div class="btn-row">
+          <button class="btn btn-back" onclick="goBack(3)">← 上一步</button>
+        </div>
+      </div>
+
+      <!-- Phase 3 steps - only turning intersections -->
+      <div class="sidebar-section" id="phase3steps" style="display:none">
+        <div class="section-title">轉彎路口清單</div>
+        <div id="routeStepsList"></div>
+      </div>
+
+    </div>
+    <div class="sidebar-footer">
+      <button class="btn btn-back" onclick="resetAll()">↺ 重新規劃</button>
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <canvas id="mapCanvas"></canvas>
+    <div class="map-legend">
+      <div class="legend-item"><div class="legend-sw" style="background:rgba(0,160,255,0.6)"></div>順向車道</div>
+      <div class="legend-item"><div class="legend-sw" style="background:rgba(255,100,60,0.5)"></div>逆向車道</div>
+      <div class="legend-item"><div class="legend-sw" style="background:rgba(255,200,0,0.55)"></div>待轉區</div>
+      <div class="legend-item"><div class="legend-sw" style="background:rgba(0,180,255,0.75)"></div>規劃路徑</div>
+    </div>
+    <div class="speed-readout" id="speedBox"><span id="speedNum">0</span><span class="su">km/h</span></div>
+    <div class="click-hint" id="clickHint">雙擊地圖節點選取起點</div>
+  </div>
+</div>
+
+<!-- Toast - bottom right -->
+<div class="toast" id="toast">
+  <div class="toast-header">
+    <div class="toast-icon-wrap" id="toastIconWrap">
+      <span id="toastIcon">←</span>
+    </div>
+    <div>
+      <div class="toast-title" id="toastTitle"></div>
+      <div class="toast-sub" id="toastSub"></div>
+    </div>
+  </div>
+  <div class="toast-lane" id="toastLane"></div>
+  <div class="toast-bar"><div class="toast-bar-fill" id="toastBarFill" style="width:100%"></div></div>
+</div>
+
+<script>
+// ── Grid config ──
+const COLS=8, ROWS=7, CELL=85, PAD=52, ROAD_W=24, LANE_W=10;
+
+function nodeId(r,c){ return r*COLS+c; }
+function nodeRC(id){ return {r:Math.floor(id/COLS), c:id%COLS}; }
+function nodeName(id){ const {r,c}=nodeRC(id); return String.fromCharCode(65+r)+String.fromCharCode(65+c); }
+
+function buildGraph(){
+  const g={};
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const id=nodeId(r,c); g[id]=[];
+    if(r>0) g[id].push({to:nodeId(r-1,c),dir:'N'});
+    if(r<ROWS-1) g[id].push({to:nodeId(r+1,c),dir:'S'});
+    if(c>0) g[id].push({to:nodeId(r,c-1),dir:'W'});
+    if(c<COLS-1) g[id].push({to:nodeId(r,c+1),dir:'E'});
+  }
+  return g;
+}
+
+function dijkstra(graph,start,end){
+  const dist={},prev={},vis=new Set();
+  for(let id in graph) dist[id]=Infinity;
+  dist[start]=0;
+  const pq=[[0,start]];
+  while(pq.length){
+    pq.sort((a,b)=>a[0]-b[0]);
+    const [d,u]=pq.shift();
+    if(vis.has(u)) continue; vis.add(u);
+    if(u==end) break;
+    for(const {to} of graph[u]){
+      if(dist[to]>d+1){ dist[to]=d+1; prev[to]=u; pq.push([dist[to],to]); }
+    }
+  }
+  if(dist[end]===Infinity) return null;
+  const path=[]; let cur=end;
+  while(cur!==undefined){ path.unshift(parseInt(cur)); cur=prev[cur]; }
+  return path;
+}
+
+function getDir(from,to){
+  const f=nodeRC(from),t=nodeRC(to);
+  if(t.r<f.r) return 'N'; if(t.r>f.r) return 'S';
+  if(t.c<f.c) return 'W'; return 'E';
+}
+function getTurnType(enter,leave){
+  const d=['N','E','S','W'],ei=d.indexOf(enter),li=d.indexOf(leave);
+  if(ei===-1||li===-1) return 'straight';
+  const diff=(li-ei+4)%4;
+  return diff===0?'straight':diff===1?'right':diff===2?'uturn':'left';
+}
+
+// ── Canvas ──
+const canvas=document.getElementById('mapCanvas');
+const ctx=canvas.getContext('2d');
+const graph=buildGraph();
+
+function nodeXY(id){ const {r,c}=nodeRC(id); return {x:PAD+c*CELL,y:PAD+r*CELL}; }
+function xyToNode(px,py){
+  let best=-1, bestD=Infinity;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const id=nodeId(r,c), {x,y}=nodeXY(id);
+    const d=Math.hypot(px-x,py-y);
+    if(d<bestD){ bestD=d; best=id; }
+  }
+  return bestD<28?best:-1;
+}
+
+let state={
+  phase:1, path:null, intersections:[], bikePos:null, animating:false,
+  navDone:false, waypoints:[], selectingDone:false, hoverNode:-1
+};
+
+function resizeCanvas(){
+  canvas.width=canvas.parentElement.clientWidth;
+  canvas.height=canvas.parentElement.clientHeight;
+  drawMap();
+}
+
+// ── Two-stage sign SVG (matches Taiwan road sign) ──
+function drawTwoStageSign(x,y,size){
+  const s=size;
+  ctx.save();
+  ctx.translate(x,y);
+  // Blue circle
+  ctx.beginPath(); ctx.arc(0,0,s,0,Math.PI*2);
+  ctx.fillStyle='#003399'; ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.8)'; ctx.lineWidth=s*0.07; ctx.stroke();
+  // Left arrow (horizontal pointing left - upper portion)
+  ctx.fillStyle='white';
+  // Arrow body
+  const aw=s*0.55, ah=s*0.18;
+  const ax=-s*0.05, ay=-s*0.32;
+  // shaft
+  ctx.fillRect(ax-aw*0.3, ay-ah/2, aw*0.6, ah);
+  // arrowhead
+  ctx.beginPath();
+  ctx.moveTo(ax-aw*0.3-ah*0.7, ay);
+  ctx.lineTo(ax-aw*0.3+ah*0.4, ay-ah*1.1);
+  ctx.lineTo(ax-aw*0.3+ah*0.4, ay+ah*1.1);
+  ctx.closePath(); ctx.fill();
+  // Up arrow (right side)
+  const ua_x=s*0.28, ua_yb=s*0.55, ua_yt=-s*0.1;
+  const uw=s*0.14;
+  ctx.fillRect(ua_x-uw/2, ua_yt, uw, ua_yb-ua_yt);
+  ctx.beginPath();
+  ctx.moveTo(ua_x, ua_yt-ah*0.9);
+  ctx.lineTo(ua_x-uw*1.4, ua_yt+ah*0.3);
+  ctx.lineTo(ua_x+uw*1.4, ua_yt+ah*0.3);
+  ctx.closePath(); ctx.fill();
+  // Motorcycle silhouette (simplified)
+  ctx.strokeStyle='white'; ctx.lineWidth=s*0.06; ctx.fillStyle='white';
+  // body
+  ctx.beginPath();
+  ctx.ellipse(-s*0.18, s*0.22, s*0.22, s*0.1, 0.15, 0, Math.PI*2);
+  ctx.fill();
+  // wheels
+  ctx.beginPath(); ctx.arc(-s*0.3, s*0.38, s*0.1, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-s*0.02, s*0.38, s*0.1, 0, Math.PI*2); ctx.fill();
+  // rider head
+  ctx.beginPath(); ctx.arc(-s*0.22, s*0.06, s*0.07, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// ── Draw wait zone at node ──
+function drawWaitZone(id){
+  const {x,y}=nodeXY(id);
+  const sz=16;
+  ctx.save();
+  ctx.fillStyle='rgba(255,200,0,0.28)';
+  ctx.strokeStyle='rgba(255,200,0,0.75)';
+  ctx.lineWidth=1.2;
+  ctx.setLineDash([3,2]);
+  // Offset to outer-right corner of intersection
+  const wx=x+5, wy=y+5;
+  ctx.fillRect(wx,wy,sz,sz);
+  ctx.strokeRect(wx,wy,sz,sz);
+  ctx.setLineDash([]);
+  ctx.fillStyle='rgba(255,200,0,0.95)';
+  ctx.font=`bold 7px Orbitron, monospace`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('待', wx+sz/2, wy+sz/2);
+  ctx.textBaseline='alphabetic';
+  ctx.restore();
+}
+
+function drawMap(){
+  const W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#080d18'; ctx.fillRect(0,0,W,H);
+
+  // Grid bg
+  ctx.strokeStyle='rgba(0,180,255,0.025)'; ctx.lineWidth=1;
+  for(let x=0;x<W;x+=28){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for(let y=0;y<H;y+=28){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  // Horizontal roads
+  for(let r=0;r<ROWS;r++){
+    const y=PAD+r*CELL, x1=PAD, x2=PAD+(COLS-1)*CELL;
+    ctx.fillStyle='#141e30'; ctx.fillRect(x1-2,y-ROAD_W/2,x2-x1+4,ROAD_W);
+    // Forward lane (going E, lower half)
+    ctx.fillStyle='rgba(0,130,210,0.14)'; ctx.fillRect(x1,y+1,x2-x1,LANE_W-1);
+    // Reverse lane (going W, upper half)
+    ctx.fillStyle='rgba(200,70,40,0.11)'; ctx.fillRect(x1,y-LANE_W,x2-x1,LANE_W-1);
+    // Center dashes
+    ctx.strokeStyle='rgba(255,255,255,0.1)'; ctx.lineWidth=1;
+    ctx.setLineDash([6,8]); ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(x2,y); ctx.stroke(); ctx.setLineDash([]);
+    // Edges
+    ctx.strokeStyle='rgba(255,255,255,0.04)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x1,y-ROAD_W/2); ctx.lineTo(x2,y-ROAD_W/2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1,y+ROAD_W/2); ctx.lineTo(x2,y+ROAD_W/2); ctx.stroke();
+    // Direction hints
+    for(let cx=x1+35;cx<x2-10;cx+=55){
+      ctx.fillStyle='rgba(0,140,220,0.2)'; ctx.font='7px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('▶',cx,y+LANE_W/2+3);
+      ctx.fillStyle='rgba(200,70,40,0.18)';
+      ctx.fillText('◀',cx,y-3);
+    }
+  }
+
+  // Vertical roads
+  for(let c=0;c<COLS;c++){
+    const x=PAD+c*CELL, y1=PAD, y2=PAD+(ROWS-1)*CELL;
+    ctx.fillStyle='#141e30'; ctx.fillRect(x-ROAD_W/2,y1-2,ROAD_W,y2-y1+4);
+    ctx.fillStyle='rgba(0,130,210,0.14)'; ctx.fillRect(x+1,y1,LANE_W-1,y2-y1);
+    ctx.fillStyle='rgba(200,70,40,0.11)'; ctx.fillRect(x-LANE_W,y1,LANE_W-1,y2-y1);
+    ctx.strokeStyle='rgba(255,255,255,0.1)'; ctx.lineWidth=1;
+    ctx.setLineDash([6,8]); ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle='rgba(255,255,255,0.04)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x-ROAD_W/2,y1); ctx.lineTo(x-ROAD_W/2,y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+ROAD_W/2,y1); ctx.lineTo(x+ROAD_W/2,y2); ctx.stroke();
+    for(let cy=y1+35;cy<y2-10;cy+=55){
+      ctx.fillStyle='rgba(0,140,220,0.2)'; ctx.font='7px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('▼',x+LANE_W/2-1,cy+6);
+      ctx.fillStyle='rgba(200,70,40,0.18)';
+      ctx.fillText('▲',x-LANE_W/2+1,cy+6);
+    }
+  }
+
+  // Clear intersections
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const {x,y}=nodeXY(nodeId(r,c));
+    ctx.fillStyle='#141e30'; ctx.fillRect(x-ROAD_W/2,y-ROAD_W/2,ROAD_W,ROAD_W);
+  }
+
+  // Draw path
+  if(state.path && state.path.length>1){
+    ctx.strokeStyle='rgba(0,100,210,0.35)'; ctx.lineWidth=ROAD_W-6; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath();
+    const s0=nodeXY(state.path[0]); ctx.moveTo(s0.x,s0.y);
+    for(let i=1;i<state.path.length;i++){ const p=nodeXY(state.path[i]); ctx.lineTo(p.x,p.y); }
+    ctx.stroke();
+    ctx.strokeStyle='rgba(0,180,255,0.82)'; ctx.lineWidth=3;
+    ctx.setLineDash([10,14]); ctx.lineDashOffset=-(Date.now()/55)%24;
+    ctx.beginPath(); ctx.moveTo(s0.x,s0.y);
+    for(let i=1;i<state.path.length;i++){ const p=nodeXY(state.path[i]); ctx.lineTo(p.x,p.y); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // Intersection markers + wait zones
+  for(const int of state.intersections){
+    const {x,y}=nodeXY(int.id);
+    const turn=int.turn;
+    const color=turn==='left'?'#ffcc00':turn==='right'?'#00e676':turn==='uturn'?'#ff4455':'#4a6a8a';
+    ctx.beginPath(); ctx.arc(x,y,15,0,Math.PI*2);
+    ctx.fillStyle=color+'15'; ctx.fill();
+    ctx.strokeStyle=color+'70'; ctx.lineWidth=1.5; ctx.stroke();
+
+    // Use actual two-stage sign for two-stage intersections
+    if(turn==='left' && int.setting==='two-stage'){
+      drawTwoStageSign(x,y,13);
+      drawWaitZone(int.id);
+    } else {
+      const arrow=turn==='left'?'←':turn==='right'?'→':turn==='uturn'?'↺':'↑';
+      ctx.fillStyle=color; ctx.font='12px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(arrow,x,y); ctx.textBaseline='alphabetic';
+    }
+  }
+
+  // Draw nodes
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const id=nodeId(r,c); const {x,y}=nodeXY(id);
+    const onPath=state.path && state.path.includes(id);
+    const isHover=state.hoverNode===id && state.phase===1 && !state.selectingDone;
+
+    let radius=onPath?6:4;
+    if(isHover) radius=8;
+
+    ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);
+    ctx.fillStyle=onPath?'#0088ee':isHover?'rgba(0,180,255,0.5)':'#1c2e48';
+    ctx.fill();
+    ctx.strokeStyle=onPath?'rgba(0,150,255,0.4)':isHover?'rgba(0,180,255,0.8)':'rgba(255,255,255,0.06)';
+    ctx.lineWidth=isHover?2:1.5; ctx.stroke();
+
+    ctx.fillStyle=onPath?'#88ccff':'rgba(70,110,155,0.45)';
+    ctx.font='bold 8px Orbitron, monospace'; ctx.textAlign='center';
+    ctx.fillText(nodeName(id),x,y-11);
+  }
+
+  // Waypoint markers
+  for(let wi=0;wi<state.waypoints.length;wi++){
+    const id=state.waypoints[wi]; const {x,y}=nodeXY(id);
+    const isStart=wi===0, isEnd=wi===state.waypoints.length-1 && state.selectingDone;
+    const isVia=!isStart && !(wi===state.waypoints.length-1 && state.selectingDone);
+
+    if(isStart){
+      // White circle with black border
+      ctx.beginPath(); ctx.arc(x,y,11,0,Math.PI*2);
+      ctx.fillStyle='white'; ctx.fill();
+      ctx.strokeStyle='#000'; ctx.lineWidth=2; ctx.stroke();
+      ctx.fillStyle='#000'; ctx.font='bold 8px Noto Sans TC'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('起',x,y); ctx.textBaseline='alphabetic';
+    } else if(isEnd){
+      // Red circle with black border
+      ctx.beginPath(); ctx.arc(x,y,11,0,Math.PI*2);
+      ctx.fillStyle='#ee2233'; ctx.fill();
+      ctx.strokeStyle='#000'; ctx.lineWidth=2; ctx.stroke();
+      ctx.fillStyle='white'; ctx.font='bold 8px Noto Sans TC'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('終',x,y); ctx.textBaseline='alphabetic';
+    } else {
+      // Numbered via point - cyan
+      ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2);
+      ctx.fillStyle='rgba(0,180,255,0.25)'; ctx.fill();
+      ctx.strokeStyle='var(--accent)'; ctx.lineWidth=1.5;
+      ctx.strokeStyle='#00b4ff'; ctx.stroke();
+      ctx.fillStyle='#00b4ff'; ctx.font='bold 8px Orbitron, monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(wi,x,y); ctx.textBaseline='alphabetic';
+    }
+  }
+
+  // Bike
+  if(state.bikePos){
+    const {x,y,angle}=state.bikePos;
+    ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+    const grd=ctx.createRadialGradient(0,0,3,0,0,16);
+    grd.addColorStop(0,'rgba(0,200,255,0.35)'); grd.addColorStop(1,'rgba(0,200,255,0)');
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(0,0,16,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#00aaee'; ctx.beginPath(); ctx.ellipse(0,0,10,5,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(0,200,255,0.85)';
+    ctx.beginPath(); ctx.arc(7,4,3.5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-7,4,3.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-1,-6,3,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  if(state.animating||state.path) requestAnimationFrame(drawMap);
+}
+
+// ── Click/double-click on canvas ──
+let lastClickTime=0, lastClickNode=-1;
+const DBL_THRESH=400; // ms
+
+canvas.addEventListener('mousemove', e=>{
+  if(state.phase!==1||state.selectingDone) return;
+  const r=canvas.getBoundingClientRect();
+  state.hoverNode=xyToNode(e.clientX-r.left,e.clientY-r.top);
+});
+canvas.addEventListener('mouseleave',()=>{ state.hoverNode=-1; });
+
+canvas.addEventListener('click', e=>{
+  if(state.phase!==1) return;
+  const r=canvas.getBoundingClientRect();
+  const id=xyToNode(e.clientX-r.left,e.clientY-r.top);
+  if(id<0) return;
+
+  const now=Date.now();
+  const isDbl=(now-lastClickTime<DBL_THRESH && id===lastClickNode);
+  lastClickTime=now; lastClickNode=id;
+
+  if(isDbl){
+    // Double-click
+    if(state.waypoints.length===0){
+      // First double-click = start
+      state.waypoints=[id];
+      updateWpList();
+      updateClickHint('單擊新增途經點，雙擊選終點');
+    } else if(!state.selectingDone && state.waypoints.length>=1){
+      // Second double-click = end
+      if(id===state.waypoints[0] && state.waypoints.length===1) return; // can't be same as start
+      // Remove if already in list then add as end
+      state.waypoints=state.waypoints.filter(x=>x!==id);
+      state.waypoints.push(id);
+      state.selectingDone=true;
+      updateWpList();
+      document.getElementById('btnRoute').disabled=false;
+      updateClickHint('路線設定完成，點擊「計算路徑」');
+    }
+  } else {
+    // Single click = via point (only after start set, before end set)
+    if(state.waypoints.length>=1 && !state.selectingDone){
+      if(state.waypoints.includes(id)) return;
+      state.waypoints.push(id);
+      updateWpList();
+    }
+  }
+  drawMap();
+});
+
+function updateClickHint(msg){
+  const el=document.getElementById('clickHint');
+  el.textContent=msg;
+}
+
+function updateWpList(){
+  const list=document.getElementById('wpList');
+  list.innerHTML='';
+  state.waypoints.forEach((id,i)=>{
+    const isStart=i===0;
+    const isEnd=i===state.waypoints.length-1 && state.selectingDone;
+    const color=isStart?'#fff':isEnd?'#ee2233':'#00b4ff';
+    const label=isStart?'起點':isEnd?'終點':`途經 ${i}`;
+    list.innerHTML+=`<div style="display:flex;align-items:center;gap:7px;padding:5px 8px;background:var(--card);border-radius:7px;border:1px solid var(--border2);font-size:11px">
+      <div style="width:14px;height:14px;border-radius:50%;background:${color};border:1.5px solid #000;flex-shrink:0"></div>
+      <span style="flex:1">${label}：${nodeName(id)}</span>
+    </div>`;
+  });
+}
+
+function undoWaypoint(){
+  if(state.waypoints.length===0) return;
+  state.waypoints.pop();
+  state.selectingDone=false;
+  document.getElementById('btnRoute').disabled=true;
+  if(state.waypoints.length===0) updateClickHint('雙擊地圖節點選取起點');
+  else updateClickHint('單擊新增途經點，雙擊選終點');
+  updateWpList();
+  drawMap();
+}
+
+// ── Route computation ──
+function computeRoute(){
+  if(state.waypoints.length<2){ return; }
+  let fullPath=[];
+  for(let i=0;i<state.waypoints.length-1;i++){
+    const seg=dijkstra(graph,state.waypoints[i],state.waypoints[i+1]);
+    if(!seg){ showToast('error','無法到達',`無法連接 ${nodeName(state.waypoints[i])} → ${nodeName(state.waypoints[i+1])}`,3000); return; }
+    if(fullPath.length>0) seg.shift();
+    fullPath=fullPath.concat(seg);
+  }
+  state.path=fullPath;
+  const ints=[];
+  for(let i=1;i<fullPath.length-1;i++){
+    const enter=getDir(fullPath[i-1],fullPath[i]), leave=getDir(fullPath[i],fullPath[i+1]);
+    const turn=getTurnType(enter,leave);
+    ints.push({id:fullPath[i],idx:i,turn,enter,leave,setting:turn==='left'?'direct-left':turn});
+  }
+  state.intersections=ints;
+  setPhase(2);
+  buildIntersectionList();
+  buildRouteStepsList();
+  state.animating=true;
+}
+
+// ── Intersection list (phase 2) ──
+function twoStageSVGSmall(){
+  // inline SVG matching the Taiwan sign
+  return `<svg viewBox="0 0 80 80" width="30" height="30" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="40" cy="40" r="38" fill="#003399"/>
+    <polygon points="12,36 42,36 42,24 62,40 42,56 42,44 12,44" fill="white"/>
+    <polygon points="60,8 72,8 60,26 48,26" fill="white" opacity="0.9"/>
+    <polygon points="60,72 72,72 60,54 48,54" fill="white" opacity="0.4"/>
+    <circle cx="40" cy="40" r="38" fill="none" stroke="white" stroke-width="2.5"/>
+  </svg>`;
+}
+
+function buildIntersectionList(){
+  const list=document.getElementById('intList');
+  list.innerHTML='';
+  const turnNodes=state.intersections.filter(i=>i.turn!=='straight');
+  if(!turnNodes.length){
+    list.innerHTML='<div style="font-size:11px;color:var(--muted);text-align:center;padding:12px">此路徑無轉彎路口</div>';
+    return;
+  }
+  for(const int of turnNodes){
+    const {turn,id}=int;
+    let badge='', choiceHTML='';
+    if(turn==='left') badge=`<span class="badge left">← 左轉</span>`;
+    else if(turn==='right') badge=`<span class="badge right">→ 右轉</span>`;
+    else if(turn==='uturn') badge=`<span class="badge uturn">↺ 迴轉</span>`;
+
+    if(turn==='left'){
+      const is2=int.setting==='two-stage';
+      choiceHTML=`<div class="sign-choice">
+        <button class="sign-btn ${is2?'sel-warn':''}" id="b2s${id}" onclick="setInt(${id},'two-stage')">
+          ${twoStageSVGSmall()}<span>二段式待轉</span>
+        </button>
+        <button class="sign-btn ${!is2?'sel-blue':''}" id="bdl${id}" onclick="setInt(${id},'direct-left')">
+          <span style="font-size:22px">←</span><span>直接左轉</span>
+        </button>
+      </div>`;
+    } else if(turn==='right'){
+      choiceHTML=`<div style="font-size:10px;color:var(--muted);margin-top:4px">靠外側車道準備右轉 →</div>`;
+    } else if(turn==='uturn'){
+      choiceHTML=`<div style="font-size:10px;color:var(--muted);margin-top:4px">靠內側車道準備迴轉 ↺</div>`;
+    }
+
+    list.innerHTML+=`<div class="int-card"><div class="int-card-header">路口 ${nodeName(id)} ${badge}</div>${choiceHTML}</div>`;
+  }
+}
+
+function setInt(id,setting){
+  const int=state.intersections.find(i=>i.id===id);
+  if(!int) return;
+  int.setting=setting;
+  const b2=document.getElementById(`b2s${id}`), bd=document.getElementById(`bdl${id}`);
+  if(b2&&bd){
+    b2.className='sign-btn'+(setting==='two-stage'?' sel-warn':'');
+    bd.className='sign-btn'+(setting==='direct-left'?' sel-blue':'');
+  }
+  buildRouteStepsList();
+  drawMap();
+}
+
+// ── Route steps - only turning intersections ──
+function buildRouteStepsList(){
+  const el=document.getElementById('routeStepsList');
+  el.innerHTML='';
+  const turnInts=state.intersections.filter(i=>i.turn!=='straight');
+  if(!turnInts.length){
+    el.innerHTML='<div style="font-size:11px;color:var(--muted);text-align:center;padding:8px">無轉彎路口</div>';
+    return;
+  }
+  for(const int of turnInts){
+    const {turn,id,setting}=int;
+    let icon='↑', label='', color='var(--muted)', bgColor='';
+    if(turn==='left' && setting==='two-stage'){ icon='⟳'; label='二段待轉'; color='var(--warn)'; bgColor='rgba(255,200,0,0.1)'; }
+    else if(turn==='left'){ icon='←'; label='直接左轉'; color='var(--accent)'; bgColor='rgba(0,180,255,0.08)'; }
+    else if(turn==='right'){ icon='→'; label='右轉'; color='var(--safe)'; bgColor='rgba(0,230,118,0.08)'; }
+    else if(turn==='uturn'){ icon='↺'; label='迴轉'; color='var(--danger)'; bgColor='rgba(255,68,85,0.08)'; }
+    el.innerHTML+=`<div class="route-step-item" id="rstep-${id}" style="background:${bgColor}">
+      <span class="rs-icon" style="color:${color}">${icon}</span>
+      <span class="rs-label">路口 ${nodeName(id)}</span>
+      <span class="rs-badge" style="background:${bgColor};border:1px solid ${color}33;color:${color}">${label}</span>
+    </div>`;
+  }
+}
+
+// ── Phase management ──
+function setPhase(p){
+  state.phase=p;
+  document.getElementById('phase1').style.display=p===1?'block':'none';
+  document.getElementById('phase2').style.display=p===2?'block':'none';
+  document.getElementById('phase3').style.display=p===3?'block':'none';
+  document.getElementById('phase3steps').style.display=p===3?'block':'none';
+  document.getElementById('speedBox').style.display=p===3?'block':'none';
+  document.getElementById('clickHint').style.opacity=p===1?'1':'0';
+  ['dot1','dot2','dot3'].forEach((d,i)=>{
+    const el=document.getElementById(d), ph=i+1;
+    el.className='step-dot'+(ph===p?' active':ph<p?' done':'');
+  });
+}
+
+function goBack(fromPhase){
+  if(fromPhase===2) setPhase(1);
+  else if(fromPhase===3){ state.bikePos=null; state.navDone=false; setPhase(2); buildIntersectionList(); }
+  state.animating=true; drawMap();
+}
+
+// ── Toast (bottom right) ──
+let toastTimer=null, toastBarTimer=null;
+
+function showNavToast(type, title, sub, duration){
+  // type: 'left'|'two'|'right'|'uturn'|'arrive'|'error'
+  const toast=document.getElementById('toast');
+  const iconWrap=document.getElementById('toastIconWrap');
+  const icon=document.getElementById('toastIcon');
+  const tTitle=document.getElementById('toastTitle');
+  const tSub=document.getElementById('toastSub');
+  const tLane=document.getElementById('toastLane');
+  const tBar=document.getElementById('toastBarFill');
+
+  // Configure
+  iconWrap.className='toast-icon-wrap t-'+type;
+  tTitle.textContent=title;
+  tSub.textContent=sub;
+
+  // Colors
+  const colors={left:'#00b4ff',two:'#ffcc00',right:'#00e676',uturn:'#ff4455',arrive:'#00e676',error:'#ff4455'};
+  const col=colors[type]||'#00b4ff';
+  toast.style.setProperty('box-shadow',`0 8px 32px rgba(0,0,0,0.7), 0 0 0 1.5px ${col}44`);
+  tTitle.style.color=col;
+  document.getElementById('toastBarFill').style.background=col;
+
+  // Icon
+  const icons={left:'←',two:'⟳',right:'→',uturn:'↺',arrive:'🏁',error:'⚠️'};
+
+  if(type==='two'){
+    // Draw the actual sign SVG inline
+    iconWrap.innerHTML=`<svg viewBox="0 0 80 80" width="36" height="36">
+      <circle cx="40" cy="40" r="38" fill="#003399"/>
+      <polygon points="12,36 42,36 42,24 62,40 42,56 42,44 12,44" fill="white"/>
+      <polygon points="60,10 70,10 60,26 50,26" fill="white" opacity="0.9"/>
+      <polygon points="60,70 70,70 60,54 50,54" fill="white" opacity="0.5"/>
+      <circle cx="40" cy="40" r="38" fill="none" stroke="white" stroke-width="2.5"/>
+    </svg>`;
+  } else {
+    iconWrap.innerHTML=`<span id="toastIcon" style="font-size:22px">${icons[type]||'↑'}</span>`;
+  }
+
+  // Lane diagram
+  // 4 lanes: outer-rev, inner-rev, inner-fwd, outer-fwd
+  const laneYou={left:2,two:3,right:3,uturn:2,arrive:2,straight:2};
+  const youIdx=laneYou[type]??2;
+  const laneLabels=['外逆◀','內逆◀','內順▶','外順▶'];
+  const laneCls=['rev','rev','fwd','fwd'];
+  const segs=laneLabels.map((lb,i)=>`
+    <div class="tl-seg ${laneCls[i]}${i===youIdx?' you':''}">
+      <span style="font-size:10px">${laneCls[i]==='fwd'?'▶':'◀'}</span>
+      <span class="tl-txt">${i===youIdx?'你':'　'}</span>
+    </div>`).join('');
+  tLane.innerHTML=`<div class="toast-lane-inner">${segs}</div>`;
+
+  // Show
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+
+  // Progress bar animation
+  tBar.style.transition='none'; tBar.style.width='100%';
+  setTimeout(()=>{
+    tBar.style.transition=`width ${duration}ms linear`;
+    tBar.style.width='0%';
+  },30);
+
+  toastTimer=setTimeout(()=>toast.classList.remove('show'), duration);
+}
+
+// ── Navigation ──
+const dirAngle={N:-Math.PI/2,S:Math.PI/2,E:0,W:Math.PI};
+let navAnimRunning=false;
+
+function startNavigation(){
+  setPhase(3);
+  buildRouteStepsList();
+  state.navDone=false;
+  navAnimRunning=true;
+  const {x,y}=nodeXY(state.path[0]);
+  state.bikePos={x,y,angle:0};
+  state.animating=true;
+  document.getElementById('navStatusVal').textContent='出發！';
+  animateStep(0);
+}
+
+function animateStep(step){
+  if(!navAnimRunning) return;
+  if(step>=state.path.length-1){
+    document.getElementById('navStatusVal').textContent='已抵達目的地 🏁';
+    document.getElementById('progressBar').style.width='100%';
+    document.getElementById('progressLabel').textContent='導航完成 ✓';
+    document.getElementById('speedNum').textContent='0';
+    state.navDone=true;
+    showNavToast('arrive','已抵達目的地！','導航結束',4000);
+    return;
+  }
+
+  const from=state.path[step], to=state.path[step+1];
+  const fxy=nodeXY(from), txy=nodeXY(to);
+  const dir=getDir(from,to);
+  const angle=dirAngle[dir];
+
+  // === LOOKAHEAD NOTIFICATION ===
+  // Find the next turning intersection AFTER current node
+  // Trigger notification when we arrive at the node BEFORE it
+  const nextTurnInt=findNextTurnAfter(step+1); // look for turn starting from next node
+  if(nextTurnInt && nextTurnInt.idx === step+1){
+    // The very next node is a turn - show notification NOW (entering this step)
+    fireNotification(nextTurnInt);
+  }
+
+  // Also update status
+  const curInt=state.intersections.find(i=>i.id===from);
+  if(curInt && curInt.turn!=='straight'){
+    const label=curInt.turn==='left'&&curInt.setting==='two-stage'?'待轉':
+                curInt.turn==='left'?'左轉':curInt.turn==='right'?'右轉':curInt.turn==='uturn'?'迴轉':'直行';
+    document.getElementById('navStatusVal').textContent=`路口 ${nodeName(from)}：${label}`;
+  } else {
+    document.getElementById('navStatusVal').textContent=`直行中... → ${nodeName(to)}`;
+  }
+
+  // Progress
+  const total=state.path.length-1;
+  const pct=Math.round((step/total)*100);
+  document.getElementById('progressBar').style.width=pct+'%';
+  document.getElementById('progressLabel').textContent=`${step} / ${total}`;
+
+  // Highlight turning step in list
+  document.querySelectorAll('.route-step-item').forEach(e=>{ e.classList.remove('current'); });
+  const curStepEl=document.getElementById(`rstep-${from}`);
+  if(curStepEl){ curStepEl.classList.add('current'); curStepEl.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+  // Mark done
+  if(step>0){
+    const prevInt=state.intersections.find(i=>i.id===state.path[step-1]);
+    if(prevInt){ const pe=document.getElementById(`rstep-${prevInt.id}`); if(pe) pe.classList.add('done-step'); }
+  }
+
+  const duration=820;
+  let start=null;
+
+  // Check if current node (from) is a turning intersection → pause after arriving
+  const isCurrentTurn = curInt && curInt.turn !== 'straight';
+
+  function frame(ts){
+    if(!navAnimRunning) return;
+    if(!start) start=ts;
+    const t=Math.min((ts-start)/duration,1);
+    const ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    state.bikePos={x:fxy.x+(txy.x-fxy.x)*ease, y:fxy.y+(txy.y-fxy.y)*ease, angle};
+    document.getElementById('speedNum').textContent=Math.round(18+14*Math.sin(t*Math.PI));
+    if(t<1) requestAnimationFrame(frame);
+    else {
+      state.bikePos={x:txy.x,y:txy.y,angle};
+      const nextInt=state.intersections.find(i=>i.id===to);
+      const isTurn=nextInt && nextInt.turn!=='straight';
+      // Pause 0.85s if the node we just arrived at is a turning intersection
+      const pause=isTurn?850:180;
+      setTimeout(()=>animateStep(step+1), pause);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function findNextTurnAfter(fromIdx){
+  // Find next intersection with turn from path index fromIdx onwards
+  for(let i=fromIdx;i<state.path.length-1;i++){
+    const int=state.intersections.find(x=>x.id===state.path[i]);
+    if(int && int.turn!=='straight') return int;
+  }
+  return null;
+}
+
+// Track which notifications have been fired
+const firedNotifs=new Set();
+
+function fireNotification(int){
+  const key=`${int.id}-${int.setting}`;
+  if(firedNotifs.has(key)) return;
+  firedNotifs.add(key);
+
+  const name=nodeName(int.id);
+  if(int.turn==='left' && int.setting==='two-stage'){
+    showNavToast('two',`路口 ${name}：靠外側待轉`,`前方路口禁止直接左轉，請靠外側進入待轉區`,5000);
+  } else if(int.turn==='left'){
+    showNavToast('left',`路口 ${name}：直接左轉`,`靠內側車道，準備左轉`,4000);
+  } else if(int.turn==='right'){
+    showNavToast('right',`路口 ${name}：右轉`,`靠外側車道，準備右轉`,4000);
+  } else if(int.turn==='uturn'){
+    showNavToast('uturn',`路口 ${name}：迴轉`,`靠內側車道，準備迴轉`,4000);
+  }
+}
+
+// ── Utils ──
+function resetAll(){
+  navAnimRunning=false;
+  firedNotifs.clear();
+  state={phase:1,path:null,intersections:[],bikePos:null,animating:false,navDone:false,waypoints:[],selectingDone:false,hoverNode:-1};
+  updateWpList();
+  updateClickHint('雙擊地圖節點選取起點');
+  document.getElementById('btnRoute').disabled=true;
+  setPhase(1);
+  state.animating=true;
+  drawMap();
+}
+
+// ── Init ──
+window.addEventListener('resize',resizeCanvas);
+resizeCanvas();
+state.animating=true;
+drawMap();
+setInterval(()=>{ if(state.path&&!state.navDone) drawMap(); },60);
+</script>
+</body>
+</html>
